@@ -33,7 +33,7 @@ for (const r of Object.keys(PAGES)) {
   await pg.goto("http://localhost:8123" + PAGES[r], { waitUntil: "networkidle2", timeout: 60000 });
   await pg.waitForFunction("W && document.querySelector('header') && (ROOMS.length || true)", { timeout: 30000 }); await new Promise((z) => setTimeout(z, 1500));
   const d = await pg.evaluate(() => { const a = document.getElementById("app").cloneNode(true); a.querySelectorAll('img[src^="data:"]').forEach((i) => i.setAttribute("src", "/assets/8-icon-192.png")); a.querySelectorAll(".rv-o").forEach((e) => e.classList.remove("rv-o")); a.querySelectorAll("iframe,video").forEach((e) => e.remove());
-    return { html: a.innerHTML, text: a.innerText.length, title: document.title, desc: document.querySelector("meta[name=description]").content, img: (document.querySelector('meta[property="og:image"]') || {}).content, ld: (document.getElementById("ldj") || {}).textContent, left: [...document.querySelectorAll('a[href^="#/"]')].map((x) => x.getAttribute("href")) }; });
+    return { html: a.innerHTML, text: a.innerText.length, cls: document.body.className, css: document.documentElement.style.cssText, font: document.getElementById("gf").href, title: document.title, desc: document.querySelector("meta[name=description]").content, img: (document.querySelector('meta[property="og:image"]') || {}).content, ld: (document.getElementById("ldj") || {}).textContent, left: [...document.querySelectorAll('a[href^="#/"]')].map((x) => x.getAttribute("href")) }; });
   if (d.text < 200 || !d.title || /not found/i.test(d.html.slice(0, 5000).match(/<h2>[^<]*/)?.[0] || "")) throw new Error("page is empty: " + PAGES[r]);
   const url = DOMAIN + PAGES[r], home = d.ld ? d.ld.split("http://localhost:8123" + PAGES[r]).join(DOMAIN + "/").split("http://localhost:8123").join(DOMAIN) : "";
   let h = base(r);
@@ -41,6 +41,9 @@ for (const r of Object.keys(PAGES)) {
   h = swap(h, /<meta property="og:title"[^>]*>/, `<meta property="og:title" content="${esc(d.title)}">`); h = swap(h, /<meta property="og:description"[^>]*>/, `<meta property="og:description" content="${esc(d.desc)}">`);
   if (/^https:/.test(d.img || "")) h = swap(h, /<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${esc(d.img)}">`);
   if (home) h = swap(h, /<\/head>/, `<script type="application/ld+json" id="ldj">${home.replace(/</g, "\\u003c")}</script></head>`);
+  // same look from the first moment: theme class, colours and font are already in the file
+  h = swap(h, /<html lang="en">/, `<html lang="en" style="${esc(d.css)}">`); h = swap(h, /<body>/, `<body class="${esc(d.cls)}">`);
+  h = swap(h, /<link id="gf" rel="stylesheet" href="">/, `<link id="gf" rel="stylesheet" href="${esc(d.font)}">`);
   const a = h.indexOf('<div id="app">'), b = h.indexOf('<script src="https://cdn.jsdelivr.net', a); if (a < 0 || b < 0) throw new Error("app block not found");
   h = h.slice(0, a) + '<div id="app">' + d.html + "</div>\n" + h.slice(b);
   put(PAGES[r], h);
