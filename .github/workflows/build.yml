@@ -24,18 +24,6 @@ jobs:
       - run: npm i --no-save --no-audit --no-fund puppeteer-core@23
       - run: node scripts/build.mjs
       - run: find site -name index.html | wc -l; ls site
-      - name: TEMP pictures
-        if: github.event_name == 'push'
-        run: |
-          sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
-          for n in home rooms gallery contacts; do convert shots/$n.png -quality 45 /tmp/$n.jpg; base64 -w 900 /tmp/$n.jpg | sed "s/^/IMG:$n:/"; done
-      - name: TEMP OpenSEO check
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: |
-          git clone -q --depth 1 https://github.com/freeboarddraftsurvey/OpenSEO /tmp/os && cd /tmp/os && cargo build -q --release -p openseo-cli 2>&1 | tail -3
-          cd $GITHUB_WORKSPACE/site && (python3 -m http.server 8200 >/dev/null 2>&1 &) ; sleep 2
-          for p in / /rooms/ /photos/; do echo "SEO: == $p"; NO_COLOR=1 $(ls /tmp/os/target/release/openseo* | grep -v "\.d$" | head -1) report http://localhost:8200$p 2>&1 | head -90 | sed 's/^/SEO: /'; done
       - id: pages
         uses: actions/configure-pages@v5
         continue-on-error: true
