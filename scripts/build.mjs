@@ -3,6 +3,10 @@ import fs from "node:fs"; import path from "node:path"; import http from "node:h
 const SRC = process.env.SRC || "https://raw.githubusercontent.com/freeboarddraftsurvey/freeboarddraftsurvey.github.io/main/staylo";
 const DOMAIN = "https://8hostel.com", BOOK = "https://book.8hostel.com/", OUT = "site";
 const PAGES = { "": "/", rooms: "/rooms/", gallery: "/photos/", reviews: "/reviews/", offers: "/special-offers/", loyalty: "/loyalty-program/", contacts: "/contacts/", about: "/about/", amen: "/amenities/", privacy: "/privacy-policy/", terms: "/terms-of-use/" };
+// guide pages: content/<address>.html, first line = {n: menu name, t: title, d: description, live: false while it is a draft}
+const GUIDES = {};
+for (const f of fs.readdirSync("content").filter((x) => x.endsWith(".html"))) { const raw = fs.readFileSync("content/" + f, "utf8"), m = raw.match(/^<!--(\{.*\})-->\n/), k = f.replace(".html", ""); GUIDES[k] = Object.assign(JSON.parse(m[1]), { html: raw.slice(m[0].length) }); PAGES[k] = "/" + k + "/"; }
+const draft = (r) => GUIDES[r] && !GUIDES[r].live;
 // languages of the old website: every old address opens the same page in English
 const LANGS = "ar-sa az-latn-az bg-bg cs-cz de-de el-gr en-gb es-es et-ee fi-fi fil-ph fr-fr hi-in hy-am id-id it-it ja-jp ka-ge kk-kz ko-kr lv-lv mk-mk ms-my pl-pl ro-ro ru-ru si-lk th-th tr-tr uk-ua uz-latn-uz vi-vn zh-cn".split(" ");
 const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -14,11 +18,12 @@ let tpl = await get("site.html");
 if (!tpl.includes("window.ROUTE")) throw new Error("site.html without page address support");
 tpl = tpl.split("book.html").join(BOOK + "book.html").split('"assets/').join('"/assets/');
 for (const f of ["8-icon-64.png", "8-icon-192.png", "8-icon-512.png", "8hostel-logo-email.png"]) put("/assets/" + f, await get("assets/" + f, true));
-const inject = (r) => `<script>window.ROUTE=${JSON.stringify(r)};window.PATHS=${JSON.stringify(PAGES)};</script>`;
+const inject = (r) => `<script>window.ROUTE=${JSON.stringify(r)};window.PATHS=${JSON.stringify(PAGES)};window.EXTRA=${JSON.stringify(Object.fromEntries(Object.entries(GUIDES).filter(([k, g]) => g.live || k === r).map(([k, g]) => [k, { n: g.n, live: g.live, ...(k === r ? { t: g.t, d: g.d, html: g.html } : {}) }]))).replace(/</g, "\\u003c")};</script>`;
 const swap = (h, re, v) => { if (!re.test(h)) throw new Error("not found: " + re); return h.replace(re, () => v); };
 const base = (r) => {
   const url = DOMAIN + PAGES[r]; let h = swap(tpl, /<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${url}">`);
   h = swap(h, /<meta property="og:url"[^>]*>/, `<meta property="og:url" content="${url}">`);
+  if (draft(r)) h = swap(h, /<meta name="robots"[^>]*>/, '<meta name="robots" content="noindex">');
   return swap(h, /<\/head>/, inject(r) + "</head>");
 };
 for (const r of Object.keys(PAGES)) put(PAGES[r], base(r));
@@ -60,6 +65,6 @@ const OLD = Object.assign(Object.fromEntries(["/", "/rooms/", "/photos/", "/revi
 put("/booking/", go(OLD["/booking/"])); put("/guest-account/", go(OLD["/guest-account/"])); put("/book.html", go(OLD["/booking/"]));
 for (const l of LANGS) for (const p of Object.keys(OLD)) put("/" + l + p, go(OLD[p]));
 put("/404.html", `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>8 Hostel, Manila</title><script>location.replace(/privacy/i.test(location.pathname)?"/privacy-policy/":/book/i.test(location.pathname)?"${BOOK}book.html":"/");</script></head><body style="font:16px system-ui,sans-serif;text-align:center;padding:60px 20px"><p>Opening 8 Hostel…</p><p><a href="/">Go to the website</a> · <a href="${BOOK}book.html">Book a room</a></p></body></html>`);
-put("/sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${Object.values(PAGES).map((p) => `  <url><loc>${DOMAIN}${p}</loc></url>`).join("\n")}\n</urlset>\n`);
+put("/sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${Object.keys(PAGES).filter((r) => !draft(r)).map((r) => PAGES[r]).map((p) => `  <url><loc>${DOMAIN}${p}</loc></url>`).join("\n")}\n</urlset>\n`);
 put("/robots.txt", `User-agent: *\nAllow: /\nSitemap: ${DOMAIN}/sitemap.xml\n`);
 put("/CNAME", "8hostel.com\n"); put("/.nojekyll", "");
