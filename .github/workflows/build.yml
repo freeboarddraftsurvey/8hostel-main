@@ -1,0 +1,43 @@
+name: Build 8hostel.com
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    # the hourly run starts once the repository is public
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.pages.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --no-save --no-audit --no-fund puppeteer-core@23
+      - run: node scripts/build.mjs
+      - run: find site -name index.html | wc -l; ls site
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with: { name: shots, path: shots, retention-days: 3 }
+      - id: pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.pages.outcome == 'success'
+        with: { path: site }
+  deploy:
+    needs: build
+    if: needs.build.outputs.ready == 'success'
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
